@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock DSSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  :root{
+    --bg: #12161a;
+    --surface: #1a2027;
+    --surface-raised: #212832;
+    --hairline: #2b323b;
+    --text-primary: #edeae2;
+    --text-muted: #7c8792;
+    --accent-entree: #5fa777;
+    --accent-entree-dim: #5fa77722;
+    --accent-sortie: #d6873f;
+    --accent-sortie-dim: #d6873f22;
+    --accent-critical: #e05555;
+    --accent-critical-dim: #e0555522;
+    --accent-autre: #7c8792;
+  }
+
+  * { box-sizing: border-box; }
+
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height:100vh;
+  }
+
+  .wrap{
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* ---------- HEADER ---------- */
+  header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:16px;
+    border-bottom: 1px solid var(--hairline);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 8px;
+  }
+
+  h1{
+    font-family: 'Archivo Narrow', sans-serif;
+    font-weight: 700;
+    font-size: 32px;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    margin: 0;
+    color: var(--text-primary);
+  }
+
+  .status{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 3px;
+  }
+
+  .dot{
+    width:7px; height:7px; border-radius:50%;
+    background: var(--accent-entree);
+    box-shadow: 0 0 0 0 var(--accent-entree);
+    animation: pulse 2s infinite;
+  }
+  .dot.off{ background: var(--accent-sortie); animation:none; }
+
+  @keyframes pulse{
+    0%{ box-shadow: 0 0 0 0 rgba(95,167,119,0.55); }
+    70%{ box-shadow: 0 0 0 7px rgba(95,167,119,0); }
+    100%{ box-shadow: 0 0 0 0 rgba(95,167,119,0); }
+  }
+
+  /* ---------- SUMMARY STRIP ---------- */
+  .summary{
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:1px;
+    background: var(--hairline);
+    border: 1px solid var(--hairline);
+    margin-bottom: 32px;
+    border-radius: 4px;
+    overflow:hidden;
+  }
+  .summary-cell{
+    background: var(--surface);
+    padding: 16px 20px;
+  }
+  .summary-cell .label{
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .summary-cell .value{
+    font-family:'Archivo Narrow', sans-serif;
+    font-weight: 700;
+    font-size: 26px;
+  }
+  .summary-cell.entree .value{ color: var(--accent-entree); }
+  .summary-cell.sortie .value{ color: var(--accent-sortie); }
+
+  /* ---------- SECTION HEAD (shared) ---------- */
+  .ledger-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    flex-wrap:wrap;
+    gap:12px;
+    margin-bottom: 14px;
+  }
+  .ledger-head h2{
+    font-family:'Archivo Narrow', sans-serif;
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin:0;
+  }
+
+  /* ---------- FILTER TABS ---------- */
+  .filters{
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+  }
+  .filter-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    padding: 5px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .filter-btn:hover{ color: var(--text-primary); }
+  .filter-btn.active{
+    color: var(--bg);
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+  }
+
+  .filter-select{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    max-width: 180px;
+  }
+  .filter-select:focus{ outline: 1px solid var(--text-muted); }
+
+  /* ---------- STOCK TABLE ---------- */
+  .stock-name-cell{ display:flex; align-items:center; gap:8px; }
+  .stock-level{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .stock-value{
+    font-weight: 700;
+    font-size: 14px;
+    min-width: 34px;
+    text-align:right;
+  }
+  .stock-value.low{ color: var(--accent-critical); }
+  .bar-track{
+    flex:1;
+    height: 5px;
+    background: var(--hairline);
+    border-radius: 3px;
+    overflow:hidden;
+    max-width: 140px;
+  }
+  .bar-fill{
+    height:100%;
+    background: var(--accent-entree);
+    border-radius: 3px;
+  }
+  .bar-fill.low{ background: var(--accent-critical); }
+
+  .low-flag{
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-critical);
+    background: var(--accent-critical-dim);
+    border: 1px solid var(--accent-critical);
+    padding: 1px 6px;
+    border-radius: 2px;
+    margin-left: 8px;
+  }
+
+  section.block{ margin-bottom: 40px; }
+
+  table{
+    width:100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  thead th{
+    text-align:left;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 500;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface-raised);
+  }
+
+  tbody td{
+    padding: 13px 16px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: middle;
+  }
+  tbody tr:last-child td{ border-bottom: none; }
+
+  tbody tr.new-row{
+    animation: flashIn 1.8s ease-out;
+  }
+  @keyframes flashIn{
+    0%{ background: var(--surface-raised); }
+    100%{ background: transparent; }
+  }
+
+  .article-name{ color: var(--text-primary); font-weight: 500; }
+  .article-type{
+    display:inline-block;
+    margin-left: 8px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    border: 1px solid var(--hairline);
+    padding: 1px 6px;
+    border-radius: 2px;
+    vertical-align: middle;
+  }
+
+  .mvt-badge{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 3px;
+  }
+  .mvt-badge.entree{ color: var(--accent-entree); background: var(--accent-entree-dim); }
+  .mvt-badge.sortie{ color: var(--accent-sortie); background: var(--accent-sortie-dim); }
+
+  .qty{ font-weight: 600; }
+  .remark{ color: var(--text-muted); }
+  .date-cell{ color: var(--text-muted); white-space:nowrap; }
+
+  .empty-state{
+    text-align:center;
+    padding: 48px 20px;
+    color: var(--text-muted);
+  }
+
+  footer{
+    margin-top: 28px;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+    text-align:center;
+  }
+
+  /* ---------- MOBILE ---------- */
+  @media (max-width: 640px){
+    thead{ display:none; }
+    table, tbody, tr, td{ display:block; width:100%; }
+    tbody tr{
+      border-bottom: 1px solid var(--hairline);
+      padding: 14px 16px;
+    }
+    tbody td{
+      border:none;
+      padding: 3px 0;
+    }
+    .row-top{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .summary{ grid-template-columns: 1fr; }
+    .filter-select{ max-width: 140px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="eyebrow">STOCK PHASE 1 DATABASE</p>
+      <h1>TABLEAU DE BORD</h1>
+    </div>
+    <div style="display:flex; align-items:center; gap:14px;">
+      <div class="status" id="clockBadge">
+        <span id="clockText">—</span>
+      </div>
+      <div class="status" id="statusBadge">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Connexion…</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="summary">
+    <div class="summary-cell">
+      <div class="label">Mouvements affichés</div>
+      <div class="value" id="totalCount">—</div>
+    </div>
+    <div class="summary-cell entree">
+      <div class="label">Entrées</div>
+      <div class="value" id="entreeCount">—</div>
+    </div>
+    <div class="summary-cell sortie">
+      <div class="label">Sorties</div>
+      <div class="value" id="sortieCount">—</div>
+    </div>
+  </div>
+
+  <section class="block">
+    <div class="ledger-head">
+      <h2>Stock actuel</h2>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Article</th>
+          <th style="width:220px;">Niveau</th>
+          <th style="width:140px;">Dernière MAJ</th>
+        </tr>
+      </thead>
+      <tbody id="stockBody">
+        <tr><td colspan="3" class="empty-state">Chargement du stock…</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="block">
+    <div class="ledger-head">
+      <h2>Historique des mouvements</h2>
+      <div class="filters" id="dateFilters">
+        <select class="filter-select" id="yearSelect">
+          <option value="">Toutes les années</option>
+        </select>
+        <select class="filter-select" id="articleSelect">
+          <option value="">Tous les articles</option>
+        </select>
+        <button class="filter-btn" id="resetFilterBtn">Réinitialiser</button>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Article</th>
+          <th>Mouvement</th>
+          <th>Qté</th>
+          <th>Remarque</th>
+        </tr>
+      </thead>
+      <tbody id="ledgerBody">
+        <tr><td colspan="5" class="empty-state">Chargement du registre…</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>© 2026 · Base de données DSSD</footer>
+
+</div>
+
+<script>
+  // ---------- CONFIGURATION SUPABASE ----------
+  const SUPABASE_URL = "https://jllnnuysehspplrynrct.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_z3G-qF0wDsb1ZNcce9Jv-g_-0SbM5Pe";
+
+  const { createClient } = supabase;
+  const client = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const ledgerBody = document.getElementById('ledgerBody');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const totalCountEl = document.getElementById('totalCount');
+  const entreeCountEl = document.getElementById('entreeCount');
+  const sortieCountEl = document.getElementById('sortieCount');
+
+  let articlesById = {};
+  let counts = { entree: 0, sortie: 0 };
+  const MAX_ROWS = 50;
+
+  const stockBody = document.getElementById('stockBody');
+  let currentStock = [];
+  const LOW_STOCK_THRESHOLD = 50;
+
+  // Matériel stratégique à afficher sur le dashboard.
+  // Chaque entrée liste les noms d'articles (en BASE, tels qu'en DB) à additionner.
+  const KEY_MATERIALS = [
+    { label: 'EP681',     match: ['EP681'] },
+    { label: 'EP631S',    match: ['EP631S'] },
+    { label: 'EV751',     match: ['EV751'] },
+    { label: 'EP820',     match: ['EP820'] },
+    { label: 'BATTERIES', match: ['BATTERIES'] },
+    { label: 'RTN',       match: ['RTN'] },
+    { label: 'RTN/AP',    match: ['RTN/AP'] },
+    { label: 'PC500',     match: ['PC500'] },
+    { label: 'SOLAR PANEL', match: ['SOLAR PANEL'] },
+  ];
+
+  function formatDate(dateStr){
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' });
+  }
+
+  function buildRow(mvt, articleName, articleType, isNew){
+    const tr = document.createElement('tr');
+    if (isNew) tr.className = 'new-row';
+
+    const isEntree = mvt.type_mouvement === 'entree';
+    const badgeClass = isEntree ? 'entree' : 'sortie';
+    const badgeSymbol = isEntree ? '▲' : '▼';
+    const badgeLabel = isEntree ? 'Entrée' : 'Sortie';
+
+    tr.innerHTML = `
+      <td class="date-cell">${formatDate(mvt.date_mouvement)}</td>
+      <td>
+        <span class="article-name">${articleName || 'Article #' + mvt.id_article}</span>
+        ${articleType ? `<span class="article-type">${articleType}</span>` : ''}
+      </td>
+      <td><span class="mvt-badge ${badgeClass}">${badgeSymbol} ${badgeLabel}</span></td>
+      <td class="qty">${mvt.quantite}</td>
+      <td class="remark">${mvt.remarque || '—'}</td>
+    `;
+    return tr;
+  }
+
+  function updateSummary(){
+    totalCountEl.textContent = counts.entree + counts.sortie;
+    entreeCountEl.textContent = counts.entree;
+    sortieCountEl.textContent = counts.sortie;
+  }
+
+  function setStatus(online){
+    if(online){
+      statusDot.classList.remove('off');
+      statusText.textContent = 'En direct';
+    } else {
+      statusDot.classList.add('off');
+      statusText.textContent = 'Hors ligne';
+    }
+  }
+
+  const clockText = document.getElementById('clockText');
+  function updateClock(){
+    const now = new Date();
+    const datePart = now.toLocaleDateString('fr-FR', { weekday:'short', day:'2-digit', month:'short', year:'numeric' });
+    const timePart = now.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    clockText.textContent = `${datePart} · ${timePart}`;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  async function loadArticles(){
+    const { data, error } = await client.from('articles').select('id_article, nom_article, type');
+    if(error){ console.error(error); return; }
+    data.forEach(a => { articlesById[a.id_article] = a; });
+  }
+
+  function renderStockTable(){
+    // On ne garde que les matériels stratégiques définis dans KEY_MATERIALS,
+    // en additionnant le stock si plusieurs noms d'articles sont regroupés.
+    const rows = KEY_MATERIALS.map(km => {
+      const matches = currentStock.filter(r => km.match.includes(r.nom_article));
+      const total = matches.reduce((sum, r) => sum + r.stock_actuel, 0);
+      const dates = matches.map(r => r.derniere_maj).filter(Boolean).sort();
+      const lastUpdate = dates.length ? dates[dates.length - 1] : null;
+      return { label: km.label, stock_actuel: total, found: matches.length > 0, lastUpdate };
+    });
+
+    if(rows.every(r => !r.found)){
+      stockBody.innerHTML = `<tr><td colspan="3" class="empty-state">Aucun des matériels suivis n'a été trouvé dans la base.</td></tr>`;
+      return;
+    }
+
+    const maxStock = Math.max(...rows.map(r => r.stock_actuel), 1);
+
+    stockBody.innerHTML = '';
+    rows.forEach(r => {
+      const isLow = r.stock_actuel <= LOW_STOCK_THRESHOLD;
+      const pct = Math.max(4, Math.round((r.stock_actuel / maxStock) * 100));
+      const tr = document.createElement('tr');
+      if(isLow) tr.style.background = 'var(--accent-critical-dim)';
+      tr.innerHTML = `
+        <td>
+          <div class="stock-name-cell">
+            <span class="article-name">${r.label}</span>
+            ${!r.found ? '<span class="article-type">Introuvable</span>' : ''}
+            ${isLow && r.found ? '<span class="low-flag">Bas</span>' : ''}
+          </div>
+        </td>
+        <td>
+          <div class="stock-level">
+            <div class="bar-track"><div class="bar-fill ${isLow ? 'low' : ''}" style="width:${pct}%"></div></div>
+            <span class="stock-value ${isLow ? 'low' : ''}">${r.stock_actuel}</span>
+          </div>
+        </td>
+        <td class="remark">${r.lastUpdate ? formatDate(r.lastUpdate) : '—'}</td>
+      `;
+      stockBody.appendChild(tr);
+    });
+  }
+
+  async function loadStock(){
+    const { data, error } = await client
+      .from('vue_stock_actuel')
+      .select('*');
+
+    if(error){
+      console.error(error);
+      stockBody.innerHTML = `<tr><td colspan="3" class="empty-state">Erreur de lecture du stock — vérifie que la vue vue_stock_actuel est accessible (GRANT SELECT ... TO anon).</td></tr>`;
+      return;
+    }
+
+    currentStock = data || [];
+    renderStockTable();
+  }
+
+  // ---------- FILTRES HISTORIQUE : ANNEE + ARTICLE ----------
+  const yearSelect = document.getElementById('yearSelect');
+  const articleSelect = document.getElementById('articleSelect');
+  const resetFilterBtn = document.getElementById('resetFilterBtn');
+  let dateFilter = { year: '', articleId: '' };
+
+  async function populateYearOptions(){
+    const { data, error } = await client.from('mouvements').select('date_mouvement');
+    if(error || !data || data.length === 0) return;
+    const years = [...new Set(data.map(r => r.date_mouvement.slice(0, 4)))].sort((a,b) => b - a);
+    years.forEach(y => {
+      const opt = document.createElement('option');
+      opt.value = y;
+      opt.textContent = y;
+      yearSelect.appendChild(opt);
+    });
+  }
+
+  function populateArticleOptions(){
+    const sorted = Object.values(articlesById).sort((a, b) => a.nom_article.localeCompare(b.nom_article));
+    sorted.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.id_article;
+      opt.textContent = a.nom_article;
+      articleSelect.appendChild(opt);
+    });
+  }
+
+  function matchesFilter(mvt){
+    if(dateFilter.year && !mvt.date_mouvement.startsWith(dateFilter.year)) return false;
+    if(dateFilter.articleId && String(mvt.id_article) !== dateFilter.articleId) return false;
+    return true;
+  }
+
+  async function loadLedger(){
+    let query = client
+      .from('mouvements')
+      .select('*')
+      .order('date_mouvement', { ascending: false })
+      .order('id_mouvement', { ascending: false });
+
+    if(dateFilter.year){
+      query = query.gte('date_mouvement', `${dateFilter.year}-01-01`).lte('date_mouvement', `${dateFilter.year}-12-31`);
+    }
+    if(dateFilter.articleId){
+      query = query.eq('id_article', dateFilter.articleId);
+    }
+
+    // Sans aucun filtre actif : on limite pour rester léger. Avec filtre : on affiche tout.
+    if(!dateFilter.year && !dateFilter.articleId){
+      query = query.limit(MAX_ROWS);
+    }
+
+    const { data, error } = await query;
+
+    if(error){
+      console.error(error);
+      ledgerBody.innerHTML = `<tr><td colspan="5" class="empty-state">Erreur de chargement — vérifie la connexion Supabase.</td></tr>`;
+      setStatus(false);
+      return;
+    }
+
+    if(!data || data.length === 0){
+      ledgerBody.innerHTML = `<tr><td colspan="5" class="empty-state">Aucun mouvement pour ce filtre.</td></tr>`;
+      counts = { entree: 0, sortie: 0 };
+      updateSummary();
+      return;
+    }
+
+    ledgerBody.innerHTML = '';
+    counts = { entree: 0, sortie: 0 };
+
+    data.forEach(mvt => {
+      const article = articlesById[mvt.id_article];
+      ledgerBody.appendChild(buildRow(mvt, article?.nom_article, article?.type, false));
+      counts[mvt.type_mouvement] = (counts[mvt.type_mouvement] || 0) + 1;
+    });
+
+    updateSummary();
+  }
+
+  yearSelect.addEventListener('change', () => { dateFilter.year = yearSelect.value; loadLedger(); });
+  articleSelect.addEventListener('change', () => { dateFilter.articleId = articleSelect.value; loadLedger(); });
+  resetFilterBtn.addEventListener('click', () => {
+    dateFilter = { year: '', articleId: '' };
+    yearSelect.value = '';
+    articleSelect.value = '';
+    loadLedger();
+  });
+
+  function prependNewRow(mvt){
+    if(!matchesFilter(mvt)) return; // hors du filtre actif, on ne l'affiche pas dans le registre
+
+    // Retire le message "vide" si présent
+    if(ledgerBody.children.length === 1 && ledgerBody.children[0].querySelector('.empty-state')){
+      ledgerBody.innerHTML = '';
+    }
+
+    const article = articlesById[mvt.id_article];
+    const row = buildRow(mvt, article?.nom_article, article?.type, true);
+    ledgerBody.insertBefore(row, ledgerBody.firstChild);
+
+    counts[mvt.type_mouvement] = (counts[mvt.type_mouvement] || 0) + 1;
+    updateSummary();
+
+    // Sans filtre actif, on garde un maximum de MAX_ROWS lignes affichées
+    if(!dateFilter.year && !dateFilter.articleId){
+      while(ledgerBody.children.length > MAX_ROWS){
+        ledgerBody.removeChild(ledgerBody.lastChild);
+      }
+    }
+  }
+
+  async function init(){
+    await loadArticles();
+    populateArticleOptions();
+    await Promise.all([loadLedger(), loadStock(), populateYearOptions()]);
+
+    const channel = client
+      .channel('mouvements-realtime')
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'mouvements' },
+        (payload) => {
+          prependNewRow(payload.new);
+          loadStock(); // le stock a changé, on recalcule depuis la vue
+        }
+      )
+      .subscribe((status) => {
+        setStatus(status === 'SUBSCRIBED');
+      });
+  }
+
+  init();
+</script>
+
+</body>
+</html>
