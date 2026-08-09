@@ -1,0 +1,23 @@
+name: Supabase Keep-Alive
+
+# Empêche la mise en pause automatique du projet Supabase (plan gratuit)
+# en envoyant une petite requête de lecture toutes les quelques jours.
+# Aucune donnée n'est modifiée : c'est une simple lecture.
+
+on:
+  schedule:
+    # Lundi et jeudi à 06:00 UTC — largement sous le seuil des 7 jours
+    - cron: "0 6 * * 1,4"
+  workflow_dispatch: # permet aussi de le lancer manuellement depuis l'onglet Actions
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping stock_db (Phase 1)
+        run: |
+          curl -sf "https://jllnnuysehspplrynrct.supabase.co/rest/v1/articles?select=id_article&limit=1" \
+            -H "apikey: sb_publishable_z3G-qF0wDsb1ZNcce9Jv-g_-0SbM5Pe" \
+            -H "Authorization: Bearer sb_publishable_z3G-qF0wDsb1ZNcce9Jv-g_-0SbM5Pe" \
+            -o /dev/null
+          echo "Ping envoyé avec succès à $(date)"
